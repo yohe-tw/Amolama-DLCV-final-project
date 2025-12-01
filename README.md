@@ -126,3 +126,12 @@ Violations result in **0 score**.
 
 ---
 
+# Submission Rules
+### Deadline
+114/12/22 (Mon.) 23:59 (GMT+8)
+    
+# Q&A
+If you have any problems related to Final Project, you may
+- Use TA hours
+- Contact TAs by e-mail ([ntu-dlcv-2025-fall-ta@googlegroups.com](mailto:ntu-dlcv-2025-fall-ta@googlegroups.com))
+- Post your question under Final Project FAQ section in NTU Cool Discussion
