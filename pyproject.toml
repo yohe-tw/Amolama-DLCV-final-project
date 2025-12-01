@@ -1,0 +1,10 @@
+[project]
+name = "2025-dlcv-layer-decomposition"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "datasets>=4.4.1",
+    "pillow>=10.0.0",
+]
