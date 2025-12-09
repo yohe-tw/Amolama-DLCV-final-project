@@ -1,0 +1,31 @@
+seed: 42
+max_layer_num: 52
+num_inference_steps: 28
+
+lora_rank: 64
+lora_alpha: 64
+lora_dropout: 0
+
+max_steps: 200000
+log_every: 1000
+save_every: 1000
+max_sequence_length: 512
+cfg: 4.0
+accum_steps: 4
+optimizer: Prodigy
+
+adapter_scale: 0.9
+
+# 核心路徑
+data_dir: "/mnt/gestalt/home/raccoon/CLD/CLD_Train_Data"
+output_dir: "/mnt/gestalt/home/raccoon/CLD/checkpoints"
+
+# 其他參數確認
+pretrained_model_name_or_path: "black-forest-labs/FLUX.1-dev"
+pretrained_adapter_path: ""  # 設為空
+pretrained_lora_dir: ""      # 設為空
+
+# 顯存優化 (如果你的顯卡是 24GB，這些設定很重要)
+batch_size: 1        # 如果 OOM 就設 1
+gradient_accumulation_steps: 4 # 用累積梯度來模擬大 batch
+num_workers: 0
