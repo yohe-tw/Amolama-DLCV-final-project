@@ -1,0 +1,88 @@
+# the hyper parameters for SAM finetuning (based on SAM2 training config)
+
+# Model configuration
+model:
+  type: "sam2"  # support "sam2", and "efficient_sam"
+  name: "facebook/sam2.1-hiera-base-plus"
+  image_size: 1024  # SAM expects 1024x1024
+
+checkpoint_path: /mnt/gestalt/home/WillFu/dlcv/sam_finetune_pipeline/runs/sam_finetune/checkpoints/checkpoint_epoch_40.pth
+
+# Loss configuration
+loss:
+  mask_bce_weight: 20.0
+  dice_weight: 20.0
+  iou_weight: 1.0  # from https://arxiv.org/pdf/2503.06261
+  use_soft_selection: false
+  soft_temp: 1.0
+  eps: 1e-6
+
+# Dataset configuration
+dataset:
+  image_dir: "/mnt/gestalt/home/WillFu/dlcv/sam2/sam_layerd_dataset/images"
+  mask_dir: "/mnt/gestalt/home/WillFu/dlcv/sam2/sam_layerd_dataset/masks"
+  bbox_dir: "/mnt/gestalt/home/WillFu/dlcv/sam2/sam_layerd_dataset/bboxes"
+  val_split_ratio: 0.2
+  max_samples: .inf
+  multiplier: 2  # repeat factor for dataset
+
+# Training configuration
+train:
+  # Basic training parameters
+  epochs: 5
+  batch_size: 8  # SAM2 uses batch_size=1 due to memory
+  num_workers: 10
+  prefetch_factor: 2
+  device: "cuda:3"
+  seed: 123
+
+  # Prompt sampling probabilities (SAM2-style)
+  # prob_to_use_pt_input: 0.5  # 50% chance to use point prompts
+  # prob_to_use_box_input: 0.5  # 50% chance to use box prompts
+  # prob_to_use_gt_bbox: 0.4  # 40% chance to use ground truth bbox
+  # num_correction_pt_per_frame: 7  # number of correction points
+  
+  # Optimizer parameters
+  optimizer: "adamw"
+  lr: 5.0e-06
+  weight_decay: 0.1
+  
+  # Learning rate scheduler
+  lr_scheduler: "cosine"
+  warmup_epochs: 0  # no warmup in SAM2
+  min_lr: 5.0e-07
+
+  # Gradient management
+  gradient_accumulation_steps: 2
+  max_grad_norm: 0.1  # gradient clipping (SAM2 uses 0.1)
+  
+  # EMA model
+  use_ema: false
+  ema_decay_start: 0.9999
+  ema_decay_end: 0.9999
+  
+  # Mixed precision training
+  use_amp: true
+  amp_dtype: "bfloat16"  # or "float16"
+  
+  # Logging and saving
+  log_interval: 10
+  save_interval: 1
+  
+  # Validation
+  val_interval: 1
+  val_batch_size: 1
+
+# Data augmentation (SAM2-style)
+augmentation:
+  use_augmentation: true
+  # no spatial augmentation for now, since it is kind of annoying for masks augmentation
+  # only color augmentation for now
+  color_jitter: true
+  brightness: 0.1
+  contrast: 0.05
+  saturation: 0.05
+  random_grayscale: 0.05
+
+# Save directory
+save_dir: "./runs/sam_finetune_layerd"

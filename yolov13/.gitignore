@@ -1,0 +1,12 @@
+*.pth
+*.pt
+*.ckpt
+*.onnx
+*.data
+*.png
+*.jpg
+*.jpeg
+
+datasets/
+__pycache__/
+runs/

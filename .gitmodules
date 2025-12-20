@@ -1,0 +1,6 @@
+[submodule "lama"]
+	path = lama
+	url = https://github.com/advimman/lama.git
+[submodule "LayerD"]
+	path = LayerD
+	url = https://github.com/CyberAgentAILab/LayerD.git

@@ -1,0 +1,23 @@
+# Model checkpoints
+*.ckpt
+*.pth
+*.pt
+*.bin
+*.h5
+*.onnx
+*.data
+*.png
+*.jpg
+*.jpeg
+
+datasets/
+__pycache__/
+runs/
+# Training outputs
+checkpoints/
+outputs/
+logs/
+# Large data
+data/
+datasets/
+inputs/
