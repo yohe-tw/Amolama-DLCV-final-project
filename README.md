@@ -1,6 +1,6 @@
-# 🦙Amolama: Layer Decomposition without Layer
+# 🦙Amolama: Layer Decomposition without Layer ![](icon.png)
 
-![]("DLCV Final Poster.png")
+![](DLCV%20Final%20Poster.png)
 
 🔧 Short, focused instructions and overview for running the inference pipeline and getting checkpoints.
 
