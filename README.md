@@ -1,138 +1,150 @@
-[![Review Assignment Due Date](https://classroom.github.com/assets/deadline-readme-button-22041afd0340ce965d47ae6ef1cefeee28c7c493a6346c4f15d667ab976d596c.svg)](https://classroom.github.com/a/YIWZWoQd)
-# 2025 DLCV Final Project: Challenge 2 - Layer Decomposition
+# SAM + LaMa Inpainting Pipeline — Layer Decomposition
 
-**Collaboration with PicCollage**
-
-**Slides:** https://docs.google.com/presentation/d/1wbZBPT7-C7j0wt5RqpNxZMWoqZKYw1fdizRz9hojfeQ/edit?usp=sharing
-
-This repository contains the official evaluation framework and dataset utilities for Challenge 2 of the 2025 Deep Learning for Computer Vision (DLCV) final project.
-
-## 📌 Task Overview
-
-The goal of this challenge is **Layer Decomposition**. Given a single flattened input image, your model must decompose it into a sequence of layers (RGBA) that, when composited from bottom to top, reconstruct the original image.
-
-Unlike standard layer decomposition tasks, this challenge involves:
-* **Complex Samples:** High variability in element patterns and number of layers.
-* **Overlapping Elements:** Significant occlusion between layers that requires inpainting/generation.
-* **Ordering:** The output order matters (background → foreground).
-
-#### Test Set Assumptions
-1. **Opacity:** All layers are fully opaque (opacity = 1.0).  
-2. **Background:** A background layer is always present.
+🔧 Short, focused instructions and overview for running the inference pipeline and getting checkpoints.
 
 ---
 
-## 📂 Dataset
+## Overview ✅
+This repository provides an **inference pipeline** that decomposes a single input image into a sequence of layers using:
 
-The dataset contains raster graphic designs with metadata and pre-rendered elements.
+1. Bounding box detection (YOLOv13)
+2. Mask prediction (SAM2 + Amodal SAM2) → produces SAM & amodal masks and inpainting masks
+3. Inpainting (LaMa) on the inpainting masks
+4. Post-processing: cut LaMa outputs by the union of the amodal + SAM masks → final layer images
 
-**Download:** https://huggingface.co/datasets/WalkerHsu/DLCV2025_final_project_piccollage
-
-### Data Structure
-
-Each sample includes:
-
-#### 1. Canvas-Level Information
-- `canvas_width`, `canvas_height`
-- `image`: fully-rendered RGB image (input)
-- Metadata (format, tags)
-
-#### 2. Element-Level Information
-- Sequence of elements (image, SVG, text, background)
-- Pre-rendered PNG with alpha
-- Geometry: `left`, `top`, `width`, `height`, `rotation_angle`
-- Ground Truth generation uses `src/utils/crello_utils.py`
+> Note: For the purposes of running inference, **ignore** the evaluation framework and related files (`uv.lock`, `src/`, `test/`, `eval.py`) as described in `README_backup.md`.
 
 ---
 
-## 📁 Repository Structure
+## Quickstart — Prerequisites ⚙️
 
-```
-.
-├── eval.py                 # Main entry point for evaluation
-├── pyproject.toml          # Project dependencies (uv)
-├── uv.lock                 # Dependency lock file
-├── src/
-│   ├── evaluator.py        # Core evaluation logic
-│   ├── match.py            # Layer matching algorithms
-│   ├── render.py           # Compositing utilities
-│   └── utils/
-│       ├── crello_utils.py # Dataset processing
-│       └── metrics.py      # Low-level metric functions
-└── test/
-    ├── test_evaluator.py             # Unit tests
-    ├── test_evaluator_real_data.py   # Integration tests (Real Data)
-    └── test_evaluator_performance.py # Performance & Stress tests
-```
-
-#### Source Code 
-
-- **eval.py** — Loads dataset, generates GT, runs inference, prints scores  
-- **src/evaluator.py** — Main evaluator (reconstruction score, layer scores, penalties)  
-- **src/match.py** — Matching predicted → GT layers  
-- **src/render.py** — Alpha compositing (to produce a single flattened image.)  
-- **src/utils/metrics.py** — L1 loss & masked L1  
-- **src/utils/crello_utils.py** — Transforms raw Crello metadata (x, y, rotation, width) into correctly positioned ground truth layers on the canvas.
-
-#### Tests
-
-- **test_evaluator.py** — Synthetic unit tests  
-- **test_evaluator_real_data.py** — Real data tests  
-- **test_evaluator_performance.py** — Stress/performance tests. Checks speed, memory usage, and stability.
-
----
-
-## 🚀 Usage
-
-#### Install (uv recommended)
+1. Clone repository (submodules recommended):
 
 ```bash
-uv sync
+git clone --recurse-submodules https://github.com/DLCV-Fall-2025/final-project-challenge-2-dontlickcatviolently.git
 ```
 
-or
+2. Create the recommended conda environments (see `create_env.md`):
+- `yolov13` — YOLOv13 inference
+- `sam2` — SAM2 inference & finetuning
+- `lama` — LaMa inpainting
+- Optional: `LayerD` environment for additional tools
+
+3. Download checkpoints and test images:
 
 ```bash
-pip install -r requirements.txt
-```
-
-#### Run Evaluation
-
-```bash
-# Evaluate sample at index 0
-uv run python eval.py --sample_index 0
-```
-
-#### Run Tests
-
-```bash
-# 1. Run standard unit tests (Synthetic data)
-python -m unittest test/test_evaluator.py
-# 2. Run real data tests (Requires downloaded dataset in output_test/)
-python -m unittest test/test_evaluator_real_data.py
-# 3. Run performance benchmarks (Stress testing)
-python -m unittest test/test_evaluator_performance.py
+bash get_checkpoints.sh   # downloads model_checkpoints/*.pth/.pt
+bash get_test_dataset.sh  # downloads test images to `inputs/`
 ```
 
 ---
 
-## 🚫 Rules & Restrictions
+## One-command: run the whole inference pipeline ▶️
 
-Violations result in **0 score**.
+Make sure the envs and checkpoints are prepared (see above), then run:
 
-- No recovering ground truth layer metadata  
-- No external data  
-- No paid/closed-source API models (GPT‑4o, Claude, Midjourney, etc.)  
-- Must be fully reproducible  
+```bash
+bash sam_plus_inpainting_pipeline.sh
+```
+
+This script runs four stages in order: 
+- Stage 1 — YOLOv13 bbox detection → `outputs/bbox_predictions/`
+- Stage 2 — SAM2 + Amodal SAM2 mask prediction → `outputs/mask_predictions/` and LaMa input masks in `outputs/lama_input/`
+- Stage 3 — LaMa inpainting → `outputs/lama_output/`
+- Stage 4 — Post-processing (cut by union mask) → `outputs/final_output/`
+
+Notes:
+- The script uses `conda run -n <env>` to isolate stages. Adjust commands if you use a different env manager.
+- Checkpoint file paths are set at the top of the script (`model_checkpoints/`)
 
 ---
 
-# Submission Rules
-### Deadline
-114/12/22 (Mon.) 23:59 (GMT+8)
-    
-# Q&A
-If you have any problems related to Final Project, you may
-- Use TA hours
-- Contact TAs by e-mail ([ntu-dlcv-2025-fall-ta@googlegroups.com](mailto:ntu-dlcv-2025-fall-ta@googlegroups.com))
-- Post your question under Final Project FAQ section in NTU Cool Discussion
+## Run stages individually (examples) 🔧
+
+Stage 1 — YOLOv13 (bbox detection):
+```bash
+conda run -n yolov13 python yolov13/inference/inference_dir.py \
+  --input_dir inputs \
+  --output_dir outputs/bbox_predictions \
+  --model model_checkpoints/yolo_checkpoint.pt \
+  --conf 0.3 --iou 0.45
+```
+
+Stage 2 — Mask prediction (SAM2 + Amodal):
+```bash
+conda run -n sam2 python sam_finetune_pipeline/mask_prediction.py \
+  --input_dir inputs \
+  --bbox_dir outputs/bbox_predictions \
+  --output_dir outputs/mask_predictions \
+  --lama_output_dir outputs/lama_input \
+  --sam_checkpoint model_checkpoints/modal_sam_checkpoint.pth \
+  --amodal_checkpoint model_checkpoints/amodal_sam_checkpoint.pth
+```
+Important optional flags: `--amodal_threshold`, `--sam_threshold`, `--refine_times`, `--fragment_threshold`, `--background_threshold`, `--dilation_radius`, `--closing_radius`, `--blur_radius`
+
+Stage 3 — LaMa inpainting:
+```bash
+# from repo root
+cd lama
+# ensure big-lama models are downloaded (see create_env.md)
+conda run -n lama python3 bin/predict.py model.path=$(pwd)/big-lama indir=/abs/path/to/outputs/lama_input outdir=/abs/path/to/outputs/lama_output
+cd -
+```
+
+Stage 4 — Post-processing:
+```bash
+conda run -n lama python sam_finetune_pipeline/ld_post_processing.py \
+  --lama_output_dir outputs/lama_output \
+  --mask_prediction_dir outputs/mask_predictions \
+  --output_dir outputs/final_output
+```
+
+---
+
+## Outputs 📁
+- `outputs/bbox_predictions/` — YOLOv13 detection JSONs
+- `outputs/mask_predictions/<image_basename>/` — `*_sam_mask.png`, `*_amodal_mask.png`, `*_inpainting_mask.png` and LaMa mask files
+- `outputs/lama_output/` — LaMa inpainting results: `{image_name}_mask###.png`
+- `outputs/final_output/` — Final layer cutouts (RGBA) by union mask
+
+---
+
+## Finetuning SAM2 (where to look) ✍️
+The `sam_finetune_pipeline/` directory contains the training utilities and a README with details:
+
+- `sam_finetune_pipeline/README.md` — full instructions for fine-tuning, config examples, dataset format, and tips
+- `sam_finetune_pipeline/config/sam_finetune.yaml` — training configuration
+- `sam_finetune_pipeline/train/train.py` — training entry point
+
+If you want to fine-tune or adapt the SAM model, `cd sam_finetune_pipeline/` and follow its README and `requirements.txt`.
+
+---
+
+## Implementation notes & heuristics 💡
+- Mask prediction uses both a standard SAM2 model and an amodal SAM2 model. The inpainting mask = max(amodal_mask - sam_mask, 0).
+- `mask_prediction.py` includes heuristics for small-fragment filtering, background detection (add full-image background mask if missing), and refinement steps.
+- Post-processing pastes LaMa inpainted content into an RGBA image using the union (Amodal ∪ SAM) mask.
+- If a bbox file is missing for an input image, `mask_prediction.py` will skip that image and print a warning.
+
+---
+
+## Troubleshooting & tips ⚠️
+- Device auto-detects CUDA. Force a device with `--device cuda` or `--device cpu` where supported.
+- Out-of-memory: reduce concurrency or use a smaller SAM variant. For inference, process images one-by-one.
+- LaMa: ensure `lama/big-lama` models exist and are readable by the `lama` env.
+
+---
+
+## Citation & LICENSE
+- If you use SAM in your work, cite the Segment Anything paper (see `sam_finetune_pipeline/README.md`).
+- Dependencies (SAM, LaMa, YOLO implementations, etc.) follow their respective licenses.
+
+---
+
+If you want, I can:
+- Add a short CPU-only example and minimal reproducible commands, or
+- Create a trimmed `README-short.md` with only the essentials for quick testing.
+
+---
+
+*Generated by GitHub Copilot.*
