@@ -1,4 +1,4 @@
-# 🦙Amolama: Layer Decomposition without Layer ![](icon.png)
+# 🦙Amolama: Layer Decomposition without Layer ![](amolama-small.png)
 
 ![](DLCV%20Final%20Poster.png)
 

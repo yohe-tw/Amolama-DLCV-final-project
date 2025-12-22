@@ -23,6 +23,7 @@ from scipy import ndimage
 import cv2
 import numpy as np
 from scipy import ndimage
+from advance_refine import clean_sam_text_segmentation
 
 
 def load_model(device, checkpoint_path=None):
@@ -218,6 +219,7 @@ def process_single_image(
     
     # Get bboxes list - convert from YOLO format to SAM format if needed
     bboxes_list = []
+    raw_entries = []
     if 'bboxes' in bbox_data:
         # YOLO format bboxes
         for bbox_yolo in bbox_data['bboxes']:
@@ -226,10 +228,12 @@ def process_single_image(
                 bbox_pixels = bbox_yolo['bbox_pixels']
                 bboxes_list.append([bbox_pixels['x1'], bbox_pixels['y1'], 
                                    bbox_pixels['x2'], bbox_pixels['y2']])
+                raw_entries.append(bbox_yolo)
             elif 'bbox' in bbox_yolo:
                 # Convert from YOLO normalized format
                 bbox_sam = bbox_yolo_to_sam_format(bbox_yolo, img_width, img_height)
                 bboxes_list.append(bbox_sam)
+                raw_entries.append(bbox_yolo)
     elif 'detections' in bbox_data:
         # Alternative format with detections
         for detection in bbox_data['detections']:
@@ -314,7 +318,7 @@ def process_single_image(
     for i in range(refine_times):
         print(f"  Applying mask refinement {i+1}/{refine_times} times: {len(sam_masks_list)} masks before refinement")
         refined_sam_masks, refined_amodal_masks, refined_inpainting_masks, refined_bboxes, deleted_mask_indices, background_added = refine_masks(
-            sam_masks_list, amodal_masks_list, inpainting_masks_list, bboxes_list,
+            sam_masks_list, amodal_masks_list, inpainting_masks_list, bboxes_list, image, raw_entries,
             fragment_threshold=fragment_threshold, background_threshold=background_threshold
         )
         # Update lists with refined versions
@@ -402,7 +406,7 @@ def process_single_image(
     print(f"  ✓ Completed processing {image_basename}")
 
 
-def refine_masks(sam_masks, amodal_masks, inpainting_masks, bboxes, fragment_threshold=0.02, background_threshold=0.97, dilation_radius=8, closing_radius=16, blur_radius=0):
+def refine_masks(sam_masks, amodal_masks, inpainting_masks, bboxes, original_img_np, raw_entries, fragment_threshold=0.02, background_threshold=0.97, dilation_radius=8, closing_radius=16, blur_radius=0):
     """
     Three main heuristics:
     1. If the inpainting mask is very small compare to the bbox area, they are likely noise, we should not use it.
@@ -443,6 +447,7 @@ def refine_masks(sam_masks, amodal_masks, inpainting_masks, bboxes, fragment_thr
     
     remaining_pixels = 1.0 - union_of_sam_masks  # Pixels not in any sam_mask
     background_finded = False
+    background_idx = None
     mask_to_remove = [] # only for redundant background masks
     
     for i in range(len(refined_inpainting_masks)):
@@ -458,9 +463,10 @@ def refine_masks(sam_masks, amodal_masks, inpainting_masks, bboxes, fragment_thr
                 mask_to_remove.append(i)
             else:
                 background_finded = True
+                background_idx = i
                 refined_amodal_masks[i] = np.ones_like(refined_amodal_masks[i]) # set to full mask
                 refined_inpainting_masks[i] = calculate_inpainting_mask(refined_amodal_masks[i], refined_sam_masks[i])  # recalculate the inpainting mask
-
+    # print(len(refined_sam_masks), len(raw_entries))
     # Remove redundant background masks (in reverse order to maintain indices)
     # Additional note: If the yolo iou is set lower than 0.9, there shouldn't exist redundant background masks.
     for idx in sorted(mask_to_remove, reverse=True):
@@ -468,6 +474,7 @@ def refine_masks(sam_masks, amodal_masks, inpainting_masks, bboxes, fragment_thr
         refined_amodal_masks.pop(idx)
         refined_inpainting_masks.pop(idx)
         refined_bboxes.pop(idx)
+        raw_entries.pop(idx)
     
     # Track if background mask was added
     background_added = False
@@ -480,6 +487,7 @@ def refine_masks(sam_masks, amodal_masks, inpainting_masks, bboxes, fragment_thr
         h, w = remaining_pixels.shape
         refined_bboxes.append([0.0, 0.0, float(w), float(h)])
         background_added = True
+        background_idx = len(refined_sam_masks) - 1
     
     # Update remaining_pixels after mask removal
     if len(refined_sam_masks) > 0:
@@ -546,18 +554,43 @@ def refine_masks(sam_masks, amodal_masks, inpainting_masks, bboxes, fragment_thr
                 )
                 # Update amodal_mask if needed (component should be part of amodal)
                 refined_amodal_masks[best_mask_idx] = np.maximum(refined_amodal_masks[best_mask_idx], component_mask)
-
+    
     # fourth heuristic: light dilation and smooth the inpainting masks
     for i in range(len(refined_inpainting_masks)):
-        new_inpainting_mask = dilate_and_smooth_mask(refined_inpainting_masks[i], dilate_radius=dilation_radius, close_radius=closing_radius, blur_radius=blur_radius)
+        if i < len(raw_entries) and raw_entries[i]['class_id'] == 1 and np.sum(refined_inpainting_masks[i]) == 0: # text
+            # cv2.imwrite('before_refine.png', ((refined_amodal_masks[i])*255).astype(np.uint8))
+            new_refined_amodal_masks = dilate_and_smooth_mask(refined_amodal_masks[i], dilate_radius=dilation_radius, close_radius=closing_radius, blur_radius=blur_radius)
+            # cv2.imwrite('after_refine.png', (new_refined_amodal_masks*255).astype(np.uint8))
+            # input()
+            # print(refined_sam_masks[i], refined_amodal_masks[i]
+            # cv2.imwrite('test1.png', refined_amodal_masks[i])
+            refined_amodal_masks[i] = new_refined_amodal_masks
+            # input()
+            refined_sam_masks[i] = refined_amodal_masks[i]
+    
+    for i in range(len(refined_inpainting_masks)):
+        if background_idx is not None and i == background_idx:
+            new_inpainting_mask = dilate_and_smooth_mask(refined_inpainting_masks[i], dilate_radius=dilation_radius * 4, close_radius=closing_radius * 4, blur_radius=blur_radius * 4)
+        else:
+            new_inpainting_mask = dilate_and_smooth_mask(refined_inpainting_masks[i], dilate_radius=dilation_radius, close_radius=closing_radius, blur_radius=blur_radius)
         newly_added_pixels = np.bitwise_xor(new_inpainting_mask.astype(bool), refined_inpainting_masks[i].astype(bool)) # xor operation between new_inpainting_mask and refined_inpainting_masks[i]
         refined_inpainting_masks[i] = new_inpainting_mask
         # Update sam_masks and amodal_masks
         refined_sam_masks[i] = np.maximum(0, refined_sam_masks[i] - newly_added_pixels.astype(np.uint8))
         refined_amodal_masks[i] = np.maximum(refined_amodal_masks[i], newly_added_pixels.astype(np.uint8))
-
+    # print(len(refined_inpainting_masks), len(raw_entries))
+    
+    for i in range(len(refined_inpainting_masks)):
+        if i < len(raw_entries) and raw_entries[i]['class_id'] == 1: # text
+            new_refined_amodal_masks = clean_sam_text_segmentation(refined_amodal_masks[i], original_img_np)
+            # print(refined_sam_masks[i], refined_amodal_masks[i]
+            # cv2.imwrite('test1.png', refined_amodal_masks[i])
+            refined_amodal_masks[i] = new_refined_amodal_masks / 255
+            # input()
+            refined_sam_masks[i] = refined_sam_masks[i] * refined_amodal_masks[i] # and
+            refined_inpainting_masks[i] = calculate_inpainting_mask(refined_amodal_masks[i], refined_sam_masks[i])
+    
     return refined_sam_masks, refined_amodal_masks, refined_inpainting_masks, refined_bboxes, mask_to_remove, background_added
-
 
 def main():
     parser = argparse.ArgumentParser(
