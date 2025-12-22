@@ -41,7 +41,7 @@ echo "Stage 1: Bounding Box Prediction (YOLOv13)"
 echo "=========================================="
 
 # Activate yolov13 environment and run inference
-conda run -n yolov13 python yolov13/inference/inference_dir.py \
+micromamba run -n yolov13 python yolov13/inference/inference_dir.py \
     --input_dir "$test_image_dir" \
     --output_dir "$bbox_prediction_dir" \
     --model "$YOLO_CHECKPOINT" \
@@ -60,7 +60,7 @@ echo "Stage 2: Mask Prediction (SAM2 + Amodal SAM2)"
 echo "=========================================="
 
 # Activate sam2 environment and run mask prediction
-conda run -n sam2 python sam_finetune_pipeline/mask_prediction.py \
+micromamba run -n sam2 python sam_finetune_pipeline/mask_prediction.py \
     --input_dir "$test_image_dir" \
     --bbox_dir "$bbox_prediction_dir" \
     --output_dir "$mask_prediction_dir" \
@@ -91,7 +91,7 @@ lama_output_dir_abs=$(realpath "$lama_output_dir")
 
 cd lama
 export TORCH_HOME=$(pwd) && export PYTHONPATH=$(pwd)
-conda run -n lama python3 bin/predict.py \
+micromamba run -n lama python3 bin/predict.py \
     model.path=$(pwd)/big-lama \
     indir="$lama_input_dir_abs" \
     outdir="$lama_output_dir_abs"

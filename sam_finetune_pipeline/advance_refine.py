@@ -1,6 +1,7 @@
 import cv2
 import numpy as np
 from sklearn.cluster import KMeans
+from PIL import Image
 
 def clean_sam_text_segmentation(sam_mask, image):
     """
@@ -17,6 +18,8 @@ def clean_sam_text_segmentation(sam_mask, image):
 
     # 2. 取出 Mask 範圍內的像素進行 Clustering
     # 只取 Mask == 1 的位置
+    if isinstance(image, Image.Image):
+        image = np.array(image)
     masked_pixels = image[binary_mask == 1]
     # 如果像素太少，可能無法做 K-Means，直接回傳原 Mask
     if len(masked_pixels) < 10:
